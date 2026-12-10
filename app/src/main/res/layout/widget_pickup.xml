@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:padding="10dp" android:background="@drawable/widget_bg">
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:orientation="vertical" android:layout_marginStart="4dp">
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
+            <TextClock android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:format12Hour="h:mm" android:format24Hour="HH:mm"
+                android:textColor="#1B2B2A" android:textSize="34sp" android:singleLine="true"/>
+            <TextClock android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="4dp"
+                android:format12Hour="a" android:format24Hour="' '"
+                android:textColor="#00796B" android:textSize="13sp" android:textStyle="bold"/>
+        </LinearLayout>
+        <TextClock android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:format12Hour="EEE, d MMM yyyy" android:format24Hour="EEE, d MMM yyyy"
+            android:textColor="#00796B" android:textSize="13sp" android:textStyle="bold" android:singleLine="true"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp"
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/battery" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp" android:singleLine="true" android:text="" android:textColor="#00796B"
+                android:textSize="12sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/status" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:singleLine="true" android:ellipsize="end" android:text="Listening for calls" android:textColor="#00796B" android:textSize="12sp"/>
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical">
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/busy" android:layout_width="104dp" android:layout_height="46dp"
+                android:gravity="center" android:maxLines="2" android:text="Busy" android:textColor="#FFFFFF"
+                android:textSize="14sp" android:textStyle="bold" android:background="@drawable/busy_bg"/>
+            <ImageButton android:id="@+id/mic" android:layout_width="46dp" android:layout_height="46dp" android:layout_marginStart="6dp"
+                android:src="@android:drawable/ic_btn_speak_now" android:tint="#FFFFFF" android:scaleType="centerInside"
+                android:padding="10dp" android:background="@drawable/mic_bg" android:contentDescription="Speak a command"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="6dp">
+            <TextView android:id="@+id/power" android:layout_width="72dp" android:layout_height="28dp" android:gravity="center"
+                android:singleLine="true" android:text="Pickup on" android:textColor="#00796B" android:textSize="11sp" android:background="@drawable/pill_bg"/>
+            <TextView android:id="@+id/offline" android:layout_width="72dp" android:layout_height="28dp" android:layout_marginStart="6dp" android:gravity="center"
+                android:singleLine="true" android:text="Online" android:textColor="#00796B" android:textSize="11sp" android:background="@drawable/pill_bg"/>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

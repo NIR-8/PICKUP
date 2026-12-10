@@ -1,0 +1,71 @@
+package com.pickup.app
+
+import android.app.*
+import android.content.*
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.ContactsContract
+import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
+
+object Notifier {
+    const val CH = "pickup_calls"
+    const val NID = 4242
+
+    fun hasContactAccess(c: Context) =
+        c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+
+    fun lookup(c: Context, number: String): String? = try {
+        val u = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+        c.contentResolver.query(u, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+    } catch (e: Exception) { null }
+
+    fun name(c: Context, number: String): String = lookup(c, number) ?: number
+
+    private fun pi(c: Context, action: String, number: String, code: Int, mutable: Boolean = false): PendingIntent {
+        val i = Intent(c, ActionReceiver::class.java).setAction(action).putExtra("number", number)
+        val flag = PendingIntent.FLAG_UPDATE_CURRENT or (if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE)
+        return PendingIntent.getBroadcast(c, code, i, flag)
+    }
+
+    fun channel(c: Context) = c.getSystemService(NotificationManager::class.java)
+        .createNotificationChannel(NotificationChannel(CH, "Call assistant", NotificationManager.IMPORTANCE_HIGH))
+
+    /** When busy mode ends: one notification listing everyone who called meanwhile. */
+    fun summary(c: Context) {
+        try {
+            val l = Store.takeBusyCallers(c)
+            if (l.isEmpty()) return
+            channel(c)
+            val names = l.take(6).joinToString(", ") { name(c, it) } + if (l.size > 6) " +${l.size - 6} more" else ""
+            val n = NotificationCompat.Builder(c, CH).setSmallIcon(android.R.drawable.sym_action_call)
+                .setContentTitle("Missed while busy (${l.size})").setContentText(names)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(names)).setAutoCancel(true).build()
+            c.getSystemService(NotificationManager::class.java).notify(4343, n)
+        } catch (e: Exception) { }
+    }
+    fun ask(c: Context, number: String) {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        channel(c)
+        val who = name(c, number)
+        val reply = NotificationCompat.Action.Builder(android.R.drawable.ic_menu_edit, "Custom reply",
+            pi(c, "CUSTOM", number, 5, true)).addRemoteInput(RemoteInput.Builder("text").setLabel("Message").build()).build()
+        val n = NotificationCompat.Builder(c, CH)
+            .setSmallIcon(android.R.drawable.sym_action_call)
+            .setContentTitle("$who is calling")
+            .setContentText("What should I do?")
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setOngoing(true)
+            .setTimeoutAfter(45_000)
+            .addAction(0, "Answer", pi(c, "ANSWER", number, 1))
+            .addAction(0, "I'll call later", pi(c, "LATER", number, 2))
+            .addAction(0, "In a meeting", pi(c, "MEETING", number, 3))
+            .addAction(0, "Decline", pi(c, "DECLINE", number, 4))
+            .addAction(0, "Who is it?", pi(c, "ASK", number, 6))
+            .addAction(reply)
+            .build()
+        nm.notify(NID, n)
+    }
+}
