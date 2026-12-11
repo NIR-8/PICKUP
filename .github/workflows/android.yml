@@ -10,6 +10,14 @@ on:
       - 'gradle.properties'
       - 'settings.gradle.kts'
       - '.github/workflows/android.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - 'settings.gradle.kts'
+      - '.github/workflows/android.yml'
 
 permissions:
   contents: read
