@@ -12,6 +12,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.SecureRandom
 import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
@@ -50,7 +54,55 @@ object CloudLog {
 
     private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
 
-    /** Derives the key from your passphrase once (a few seconds), stores only the key, signs in as a test. */
+    // Wrap local authentication and log-encryption keys with a non-exportable Android Keystore key.
+    private const val LOCAL_KEY_ALIAS = "pickup_cloudlog_local_v1"
+
+    private fun localSecretKey(): SecretKey {
+        val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = store.getKey(LOCAL_KEY_ALIAS, null) as? SecretKey
+        if (existing != null) return existing
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                LOCAL_KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    private fun sealLocalSecret(value: String): Pair<String, String> {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, localSecretKey())
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        return b64(encrypted) to b64(cipher.iv)
+    }
+
+    // Migrate old plaintext SharedPreferences values once, then keep only Keystore-encrypted data.
+    private fun loadLocalSecret(c: Context, name: String): String? {
+        val sp = Store.sp(c)
+        val encrypted = sp.getString("${name}_enc", "") ?: ""
+        val iv = sp.getString("${name}_iv", "") ?: ""
+        if (encrypted.isNotEmpty() && iv.isNotEmpty()) {
+            return try {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, localSecretKey(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
+                String(cipher.doFinal(Base64.decode(encrypted, Base64.NO_WRAP)), Charsets.UTF_8)
+            } catch (e: Exception) { null }
+        }
+        val legacy = sp.getString(name, "") ?: ""
+        if (legacy.isEmpty()) return null
+        return try {
+            val sealed = sealLocalSecret(legacy)
+            sp.edit().putString("${name}_enc", sealed.first).putString("${name}_iv", sealed.second).remove(name).apply()
+            legacy
+        } catch (e: Exception) { null }
+    }
+
+    /** Derives the encryption key and stores it and the account password encrypted by Android Keystore. */
     fun setup(c: Context, pass: String, done: (Boolean, String) -> Unit) {
         val app = c.applicationContext
         Thread {
@@ -60,7 +112,12 @@ object CloudLog {
                 val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
                 val key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
                     .generateSecret(PBEKeySpec(pass.toCharArray(), salt, ITER, 256)).encoded
-                Store.sp(app).edit().putString("cl_salt", b64(salt)).putString("cl_key", b64(key)).putString("cl_pw", pass).putBoolean("cloud_log", true).apply()
+                val sealedKey = sealLocalSecret(b64(key))
+                val sealedPassword = sealLocalSecret(pass)
+                Store.sp(app).edit().putString("cl_salt", b64(salt))
+                    .putString("cl_key_enc", sealedKey.first).putString("cl_key_iv", sealedKey.second)
+                    .putString("cl_pw_enc", sealedPassword.first).putString("cl_pw_iv", sealedPassword.second)
+                    .remove("cl_key").remove("cl_pw").putBoolean("cloud_log", true).apply()
                 token = ""
                 if (signIn(app) == null) {
                     msg = "Saved, but sign-in failed. Check your internet, and that the phone account in Firebase uses this same password."
@@ -98,7 +155,7 @@ object CloudLog {
 
     private fun encryptJson(c: Context, obj: JSONObject): Triple<String, String, String>? {
         val sp = Store.sp(c)
-        val ks = sp.getString("cl_key", "") ?: ""
+        val ks = loadLocalSecret(c, "cl_key") ?: ""
         val salt = sp.getString("cl_salt", "") ?: ""
         if (ks.isEmpty() || salt.isEmpty()) return null
         val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
@@ -112,7 +169,8 @@ object CloudLog {
     private fun decryptStr(c: Context, b64: String): String {
         val raw = Base64.decode(b64, Base64.NO_WRAP)
         val ci = Cipher.getInstance("AES/GCM/NoPadding")
-        val key = Base64.decode(Store.sp(c).getString("cl_key", "") ?: "", Base64.NO_WRAP)
+        val keyText = loadLocalSecret(c, "cl_key") ?: throw IllegalStateException("Local encryption key unavailable")
+        val key = Base64.decode(keyText, Base64.NO_WRAP)
         ci.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, raw.copyOfRange(0, 12)))
         return String(ci.doFinal(raw, 12, raw.size - 12), Charsets.UTF_8)
     }
@@ -309,8 +367,7 @@ fun fastPoll(c: Context): Boolean {
 
     private fun signIn(c: Context): String? {
         if (token.isNotEmpty() && System.currentTimeMillis() < tokenExp - 60_000) return token
-        val pw = Store.sp(c).getString("cl_pw", "") ?: ""
-        if (pw.isEmpty()) return null
+        val pw = loadLocalSecret(c, "cl_pw") ?: return null
         val body = JSONObject().put("email", EMAIL).put("password", pw).put("returnSecureToken", true).toString()
         val (code, txt) = post("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=$API_KEY", body, null)
         if (code != 200) return null
