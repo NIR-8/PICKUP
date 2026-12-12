@@ -31,6 +31,57 @@ object Store {
     }
 
     fun removeVip(c: Context, k: String) = saveVips(c, vips(c).filter { it.first != k })
+    /** Coworker contacts receive the playful auto-replies instead of the normal courtesy texts. */
+    fun coworkers(c: Context): List<Pair<String, String>> =
+        (sp(c).getString("coworkers", "") ?: "").split("\n").filter { it.contains("|") }
+            .map { it.substringBefore("|") to it.substringAfter("|") }
+
+    fun isCoworker(c: Context, number: String): Boolean {
+        val k = key(number)
+        return k.isNotEmpty() && coworkers(c).any { it.first == k }
+    }
+
+    fun addCoworker(c: Context, number: String, name: String) {
+        val k = key(number)
+        if (k.isEmpty()) return
+        val l = coworkers(c).filter { it.first != k } + (k to name.replace("\n", " "))
+        sp(c).edit().putString("coworkers", l.joinToString("\n") { "${it.first}|${it.second}" }).apply()
+    }
+
+    fun removeCoworker(c: Context, k: String) {
+        sp(c).edit().putString("coworkers", coworkers(c).filter { it.first != k }
+            .joinToString("\n") { "${it.first}|${it.second}" }).apply()
+    }
+
+    /** Pick a fresh light-hearted coworker reply, with a clear status note in parentheses. */
+    fun coworkerReply(c: Context, situation: String): String {
+        val choices = when (situation) {
+            "silent" -> listOf(
+                "He may be trekking through the Himalayas with his phone taking a dip in the sea. (Phone is in silent/vibrate mode; will call you when noticed.)",
+                "Currently exploring a signal-free corner of planet Earth. (Phone is in silent/vibrate mode; will call you when noticed.)",
+                "Possibly on Mars. The network there is still a work in progress. (Phone is in silent/vibrate mode; will call you when noticed.)",
+                "He has temporarily misplaced himself somewhere between airplane mode and the universe. (Phone is in silent/vibrate mode; will call you when noticed.)",
+                "Last seen negotiating with a mountain for one bar of signal. (Phone is in silent/vibrate mode; will call you when noticed.)"
+            )
+            "busy" -> listOf(
+                "He is currently trapped in a meeting that may qualify as a geological era. (Busy mode is enabled; will call you when free.)",
+                "He is occupied saving the planet, or possibly just finishing a call. (Busy mode is enabled; will get back to you.)",
+                "Please hold your horses; his calendar has declared independence. (Busy mode is enabled; will call you when available.)",
+                "He is somewhere between a deadline and another dimension. (Busy mode is enabled; will get back to you.)",
+                "He is temporarily out of office, orbit, and immediate availability. (Busy mode is enabled; will call you later.)"
+            )
+            else -> listOf(
+                "He might be in the Himalayas, leaving his mobile in sea water, or somewhere on Earth where signals don't reach. (Missed your call; will call you when back in range.)",
+                "He may have gone to Mars. The return shuttle has no confirmed schedule. (Missed your call; will get back to you.)",
+                "Last spotted searching for network bars at the edge of civilization. (Missed your call; will call you when he sees this.)",
+                "He is probably on an undercover mission in a no-signal zone. (Missed your call; will get back to you.)",
+                "His phone and he are currently having separate adventures. (Missed your call; will call you when reunited.)",
+                "He may be negotiating with the Himalayas, the ocean, or an exceptionally stubborn mobile tower. (Missed your call; will call you when reachable.)"
+            )
+        }
+        return choices.random()
+    }
+
 
     /** True if this caller already called within windowMs. Also records this call. */
     fun seenRecently(c: Context, k: String, windowMs: Long): Boolean {
