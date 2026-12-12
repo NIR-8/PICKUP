@@ -389,7 +389,8 @@ class MainActivity : Activity() {
             "1. Grant permissions" to {
                 requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.SEND_SMS,
                     Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.POST_NOTIFICATIONS,
-                    Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_PHONE_STATE), 1)
+                    Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_PHONE_STATE,
+                    Manifest.permission.READ_CALL_LOG), 1)
             },
             "2. Set as call screening app" to {
                 startActivityForResult(getSystemService(RoleManager::class.java).createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING), 2)
@@ -427,6 +428,21 @@ class MainActivity : Activity() {
         rules.addView(spinner(simOpts, sp.getInt("sms_sim", if (sp.getBoolean("simreply2", false)) 1 else 0)) {
             sp.edit().putInt("sms_sim", it).apply()
         }, lp(t = 4))
+
+        // ---------- missed-call and special situation replies ----------
+        val missed = card("Missed-call replies", "Automatic SMS after a call is confirmed as unanswered")
+        missed.addView(sw("Reply to unanswered calls", "reply_missed", true,
+            "Checks the phone call history after the call ends; answered calls are not texted"))
+        missed.addView(field("Sorry, I missed your call. I'll get back to you as soon as I can.", "missed_msg"), lp(t = 2))
+        missed.addView(View(this).apply { setBackgroundColor(cLine) }, lp(h = 1, t = 12, b = 8))
+        missed.addView(sw("Reply when phone is silent or vibrating", "reply_silent", true,
+            "Uses a separate message when the call is missed in silent or vibrate mode"))
+        missed.addView(field("Sorry, I couldn't answer because my phone was on silent or vibrate. I'll call you back.", "silent_msg"), lp(t = 2))
+        missed.addView(View(this).apply { setBackgroundColor(cLine) }, lp(h = 1, t = 12, b = 8))
+        missed.addView(sw("Reply when I'm already on another call", "reply_busyline", true,
+            "Sends a courtesy SMS but leaves call-waiting behavior unchanged"))
+        missed.addView(field("I'm already on another call. I'll call you back as soon as I'm free.", "busyline_msg"), lp(t = 2))
+        missed.addView(tv("Requires the Call history permission in Setup. If Android or the phone manufacturer blocks call-log access, Pickup will record that it could not verify the missed call and will not send a duplicate or uncertain SMS.", 12f, cMuted), lp(t = 8))
 
         // ---------- busy ----------
         val busy = card("Busy mode", "Handle every call for a while")
@@ -667,6 +683,7 @@ class MainActivity : Activity() {
             Triple(perm(Manifest.permission.READ_CONTACTS), "Contacts", true),
             Triple(perm(Manifest.permission.ANSWER_PHONE_CALLS), "Answer calls", true),
             Triple(perm(Manifest.permission.READ_PHONE_STATE), "Phone state (SIM detection)", true),
+            Triple(perm(Manifest.permission.READ_CALL_LOG), "Call history (missed-call detection)", true),
             Triple(perm(Manifest.permission.POST_NOTIFICATIONS), "Notifications", true),
             Triple(getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_CALL_SCREENING), "Call screening app", true),
             Triple(getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName), "Battery unrestricted", true),
