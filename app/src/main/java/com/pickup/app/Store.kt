@@ -16,10 +16,48 @@ object Store {
         (sp(c).getString("vips", "") ?: "").split("\n").filter { it.contains("|") }
             .map { it.substringBefore("|") to it.substringAfter("|") }
 
-    fun isVip(c: Context, number: String): Boolean {
-        val k = key(number)
-        return k.isNotEmpty() && vips(c).any { it.first == k }
+    /** Read membership directly from Android Contacts groups; no duplicate lists inside Pickup. */
+    private fun inContactsGroup(c: Context, number: String, acceptedTitles: Set<String>): Boolean {
+        val wanted = key(number)
+        if (wanted.isEmpty()) return false
+        return try {
+            val groupIds = mutableListOf<String>()
+            c.contentResolver.query(android.provider.ContactsContract.Groups.CONTENT_URI,
+                arrayOf(android.provider.ContactsContract.Groups._ID, android.provider.ContactsContract.Groups.TITLE),
+                "${android.provider.ContactsContract.Groups.DELETED}=0", null, null)?.use { cur ->
+                val idCol = cur.getColumnIndex(android.provider.ContactsContract.Groups._ID)
+                val titleCol = cur.getColumnIndex(android.provider.ContactsContract.Groups.TITLE)
+                while (cur.moveToNext()) {
+                    val title = cur.getString(titleCol)?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                    if (title in acceptedTitles) groupIds.add(cur.getString(idCol))
+                }
+            }
+            if (groupIds.isEmpty()) return false
+            val groupMarks = groupIds.joinToString(",") { "?" }
+            val contactIds = linkedSetOf<String>()
+            c.contentResolver.query(android.provider.ContactsContract.Data.CONTENT_URI,
+                arrayOf(android.provider.ContactsContract.Data.CONTACT_ID),
+                "${android.provider.ContactsContract.Data.MIMETYPE}=? AND ${android.provider.ContactsContract.CommonDataKinds.GroupMembership.GROUP_ROW_ID} IN ($groupMarks)",
+                arrayOf(android.provider.ContactsContract.CommonDataKinds.GroupMembership.CONTENT_ITEM_TYPE) + groupIds.toTypedArray(), null)?.use { cur ->
+                while (cur.moveToNext()) cur.getString(0)?.let { contactIds.add(it) }
+            }
+            if (contactIds.isEmpty()) return false
+            val marks = contactIds.joinToString(",") { "?" }
+            var found = false
+            c.contentResolver.query(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER),
+                "${android.provider.ContactsContract.CommonDataKinds.Phone.CONTACT_ID} IN ($marks)",
+                contactIds.toTypedArray(), null)?.use { cur ->
+                while (cur.moveToNext()) {
+                    if (key(cur.getString(0).orEmpty()) == wanted) { found = true; break }
+                }
+            }
+            found
+        } catch (_: Exception) { false }
     }
+
+    fun isVip(c: Context, number: String): Boolean = inContactsGroup(c, number, setOf("vip", "vips"))
+    fun isCoworker(c: Context, number: String): Boolean = inContactsGroup(c, number, setOf("coworker", "coworkers"))
 
     private fun saveVips(c: Context, l: List<Pair<String, String>>) =
         sp(c).edit().putString("vips", l.joinToString("\n") { "${it.first}|${it.second}" }).apply()
@@ -35,11 +73,6 @@ object Store {
     fun coworkers(c: Context): List<Pair<String, String>> =
         (sp(c).getString("coworkers", "") ?: "").split("\n").filter { it.contains("|") }
             .map { it.substringBefore("|") to it.substringAfter("|") }
-
-    fun isCoworker(c: Context, number: String): Boolean {
-        val k = key(number)
-        return k.isNotEmpty() && coworkers(c).any { it.first == k }
-    }
 
     fun addCoworker(c: Context, number: String, name: String) {
         val k = key(number)
