@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
 <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
 <uses-permission android:name="android.permission.READ_PHONE_STATE"/>
+    <uses-permission android:name="android.permission.READ_CALL_LOG"/>
 <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
 <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
 <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
@@ -38,6 +39,9 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Receives remote commands from the owner website"/>
         </service>
         <receiver android:name=".ActionReceiver" android:exported="false"/>
+        <receiver android:name=".MissedCallReceiver" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.PHONE_STATE"/></intent-filter>
+        </receiver>
         <service android:name=".OfflineTile" android:exported="true" android:label="Pickup offline"
             android:icon="@drawable/tile_offline"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
