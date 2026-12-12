@@ -74,6 +74,18 @@ class CallScreener : CallScreeningService() {
             Store.log(this, "  -> called again within 3 min, rang normally")
             respond(details, allow); return
         }
+        // A call arriving while another call is already active is a separate busy-line case.
+        // Let Android/carrier call-waiting behavior proceed; only send the configured courtesy SMS.
+        val phoneState = try { getSystemService(TelephonyManager::class.java).callState } catch (e: Exception) { TelephonyManager.CALL_STATE_IDLE }
+        if (phoneState == TelephonyManager.CALL_STATE_OFFHOOK && Store.flag(this, "reply_busyline", true)) {
+            val msg = Store.text(this, "busyline_msg", "I'm already on another call. I'll call you back as soon as I'm free.")
+            Actions.sms(this, number, msg)
+            Store.addHandled(this, number, "Busy line: reply sent")
+            Store.log(this, "  -> already on another call: busy-line reply sent")
+            respond(details, allow)
+            return
+        }
+
         if (Store.busyUntil(this) > System.currentTimeMillis()) {
             val vm = Store.sp(this).getInt("busy_voice_mins", 0)
             Store.noteBusyCaller(this, number)
