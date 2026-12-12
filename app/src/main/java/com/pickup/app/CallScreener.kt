@@ -78,7 +78,8 @@ class CallScreener : CallScreeningService() {
         // Let Android/carrier call-waiting behavior proceed; only send the configured courtesy SMS.
         val phoneState = try { getSystemService(TelephonyManager::class.java).callState } catch (e: Exception) { TelephonyManager.CALL_STATE_IDLE }
         if (phoneState == TelephonyManager.CALL_STATE_OFFHOOK && Store.flag(this, "reply_busyline", true)) {
-            val msg = Store.text(this, "busyline_msg", "I'm already on another call. I'll call you back as soon as I'm free.")
+            val msg = if (Store.isCoworker(this, number)) Store.coworkerReply(this, "busy")
+                else Store.text(this, "busyline_msg", "I'm already on another call. I'll call you back as soon as I'm free.")
             Actions.sms(this, number, msg)
             Store.addHandled(this, number, "Busy line: reply sent")
             Store.log(this, "  -> already on another call: busy-line reply sent")
@@ -91,7 +92,9 @@ class CallScreener : CallScreeningService() {
             Store.noteBusyCaller(this, number)
             if (Store.shouldTextBusy(this, k)) {
                 val custom = Store.sp(this).getString("busy_custom", "") ?: ""
-                Actions.sms(this, number, if (custom.isNotBlank()) custom else if (vm > 0) Strings.callAfter(this, Store.busyLeftMinutes(this)) else Store.text(this, "busy_msg", Strings.working(this)))
+                val reply = if (Store.isCoworker(this, number)) Store.coworkerReply(this, "busy")
+                    else if (custom.isNotBlank()) custom else if (vm > 0) Strings.callAfter(this, Store.busyLeftMinutes(this)) else Store.text(this, "busy_msg", Strings.working(this))
+                Actions.sms(this, number, reply)
             }
             Store.addHandled(this, number, "Busy mode: texted")
             Store.log(this, if (ringOut()) "  -> busy mode: texted, rang out silently" else "  -> busy mode: declined and texted")
