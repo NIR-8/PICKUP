@@ -53,9 +53,14 @@ class MissedCallReceiver : BroadcastReceiver() {
                     val silent = ringer == AudioManager.RINGER_MODE_SILENT || ringer == AudioManager.RINGER_MODE_VIBRATE
                     val enabled = Store.flag(context, if (silent) "reply_silent" else "reply_missed", true)
                     if (enabled) {
-                        val key = if (silent) "silent_msg" else "missed_msg"
-                        val fallback = if (silent) "Sorry, I couldn't answer your call because my phone was on silent or vibrate. I'll get back to you." else "Sorry, I missed your call. I'll get back to you as soon as I can."
-                        Actions.sms(context, number, Store.text(context, key, fallback))
+                        val message = if (Store.isCoworker(context, number)) {
+                            Store.coworkerReply(context, if (silent) "silent" else "missed")
+                        } else {
+                            val key = if (silent) "silent_msg" else "missed_msg"
+                            val fallback = if (silent) "Sorry, I couldn't answer your call because my phone was on silent or vibrate. I'll get back to you." else "Sorry, I missed your call. I'll get back to you as soon as I can."
+                            Store.text(context, key, fallback)
+                        }
+                        Actions.sms(context, number, message)
                         Store.addHandled(context, number, if (silent) "Missed call (silent/vibrate): reply sent" else "Missed call: reply sent")
                         Store.log(context, if (silent) "  -> missed call while silent/vibrate: auto-reply sent" else "  -> unanswered call: auto-reply sent")
                     } else {
