@@ -31,6 +31,7 @@ import java.util.Locale
 
 class MainActivity : Activity() {
     private lateinit var vipBox: LinearLayout
+    private lateinit var coworkerBox: LinearLayout
     private lateinit var voiceBox: LinearLayout
     private lateinit var logView: TextView
     private lateinit var statusBox: LinearLayout
@@ -416,6 +417,13 @@ class MainActivity : Activity() {
         rules.addView(btn("+ Add VIP contact") {
             startActivityForResult(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI), 3)
         }, lp(t = 6))
+        rules.addView(tv("Coworkers group — playful auto-replies", 14f, cPrimaryDark, true), lp(t = 16))
+        coworkerBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        rules.addView(coworkerBox)
+        rules.addView(btn("+ Add coworker") {
+            startActivityForResult(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI), 4)
+        }, lp(t = 6))
+        rules.addView(tv("Coworkers receive rotating humorous replies for missed calls, silent/vibrate mode and Busy mode. Other callers keep your regular messages.", 12f, cMuted), lp(t = 4))
         space(rules, 6)
         rules.addView(sw("VIP calls ring normally", "vipring", true, "Skips the voice assistant"))
         rules.addView(sw("Text VIPs when I'm at work", "viptext", true, "VIPs still ring through, and also get your shift message (once per 3 hours). Not sent in busy mode"))
@@ -573,6 +581,7 @@ class MainActivity : Activity() {
             }
         } catch (e: Throwable) { }
         refreshVips()
+        refreshCoworkers()
         tts = TextToSpeech(this) { s -> if (s == TextToSpeech.SUCCESS) refreshVoices() }
     }
 
@@ -728,19 +737,42 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun refreshCoworkers() {
+        if (!::coworkerBox.isInitialized) return
+        coworkerBox.removeAllViews()
+        val list = Store.coworkers(this)
+        if (list.isEmpty()) coworkerBox.addView(TextView(this).apply {
+            text = "No coworkers added yet."; textSize = 13f; setTextColor(cMuted)
+        })
+        list.forEach { (k, n) ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            row.addView(TextView(this).apply { text = n.ifBlank { k }; textSize = 15f; setTextColor(cText) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(TextView(this).apply {
+                text = "Remove"; textSize = 13f; setTextColor(cBad); setPadding(dp(12), dp(12), dp(4), dp(12))
+                setOnClickListener { Store.removeCoworker(this@MainActivity, k); refreshCoworkers() }
+            })
+            coworkerBox.addView(row)
+        }
+    }
+
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         super.onActivityResult(req, res, data)
-        if (req == 3 && res == RESULT_OK) {
+        if ((req == 3 || req == 4) && res == RESULT_OK) {
             val uri = data?.data ?: return
             try {
                 contentResolver.query(uri, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER,
                     ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME), null, null, null)?.use {
-                    if (it.moveToFirst()) Store.addVip(this, it.getString(0) ?: "", it.getString(1) ?: "")
+                    if (it.moveToFirst()) {
+                        val number = it.getString(0) ?: ""
+                        val name = it.getString(1) ?: ""
+                        if (req == 4) Store.addCoworker(this, number, name) else Store.addVip(this, number, name)
+                    }
                 }
             } catch (e: Exception) {
                 Toast.makeText(this, "Couldn't read that contact", Toast.LENGTH_SHORT).show()
             }
-            refreshVips()
+            if (req == 4) refreshCoworkers() else refreshVips()
         }
     }
 }
